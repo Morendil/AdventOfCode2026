@@ -1,8 +1,7 @@
 import qualified Data.Map as M
 import Data.List (groupBy)
-import Algorithm.Search (bfs,dfs)
+import Algorithm.Search (bfs,dfs, dijkstra, aStar)
 import Data.Maybe (fromJust)
-import Debug.Trace
 
 type Pos = (Int,Int)
 type Grid = M.Map Pos Char
@@ -30,6 +29,10 @@ part1 :: [Grid] -> Int
 part1 = product . map (sum . map length . solutions)
     where solutions grid = map (solve grid) (starts grid)
 
+preCalcHeuristic :: Grid -> M.Map Pos Int
+preCalcHeuristic grid = M.mapWithKey precompute $ M.filter (`elem` ".@S") grid
+    where precompute pos _ = length $ fromJust $ dfs (successors grid) (goal grid) pos
+
 broadcastSucc :: Grid -> [Pos] -> [[Pos]]
 broadcastSucc grid positions = map (\ o -> map (check . move o) positions) offsets
     where offsets = [(0,-1),(0,1),(-1,0),(1,0)]
@@ -37,14 +40,17 @@ broadcastSucc grid positions = map (\ o -> map (check . move o) positions) offse
           check (pos,newPos) = if M.findWithDefault '#' newPos grid `elem` "@.S" then newPos else pos
 
 broadcastGoal :: Grid -> [Pos] -> Bool
-broadcastGoal grid = all atGoal
+broadcastGoal grid bots = all atGoal bots
     where atGoal pos = goal grid pos
 
 broadcastSolve :: Grid -> [[Pos]]
-broadcastSolve grid = fromJust $ bfs (broadcastSucc grid) (broadcastGoal grid) (starts grid)
+broadcastSolve grid = snd $ fromJust $ aStar (broadcastSucc grid) (const $ const 1) heuristic (broadcastGoal grid) (starts grid)
+    where precalc = preCalcHeuristic grid
+          estimate pos = fromJust $ M.lookup pos precalc
+          heuristic = maximum . map estimate
 
-part2 :: [Grid] -> [Int]
-part2 = map (length . broadcastSolve)
+part2 :: [Grid] -> Int
+part2 = product . map (length . broadcastSolve)
 
 main = do
     grids <- map asMap . filter (/=[""]) . groupBy (\a b -> null a == null b) . lines <$> readFile "day10.txt"
